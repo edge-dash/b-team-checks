@@ -21,6 +21,11 @@ on:
         required: false
         type: boolean
         default: false
+      report_only:
+        description: Report findings without failing the job (no red check)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -31,6 +36,8 @@ jobs:
   first_red_guard:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    outputs:
+      would_block: ${{ steps.guard.outputs.would_block }}
     steps:
       - name: Checkout b-team-checks scripts
         uses: actions/checkout@v4
@@ -39,6 +46,7 @@ jobs:
           ref: ${{ inputs.checks_ref }}
           path: b-team-checks
       - name: Stop if this branch already had a red run
+        id: guard
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -48,4 +56,39 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           INCLUDE_DISPATCH: ${{ inputs.include_dispatch }}
           GITHUB_RUN_ID: ${{ github.run_id }}
-        run: bash b-team-checks/ci/first-red-breaker.sh
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BTEAM_REPORT_ONLY: ${{ inputs.report_only }}
+          BTEAM_FINDINGS_FILE: ${{ runner.temp }}/bteam-findings.json
+        run: |
+          set +e
+          bash b-team-checks/ci/first-red-breaker.sh
+          ec=$?
+          set -e
+          findings_file="${BTEAM_FINDINGS_FILE}"
+          if [[ ! -f "$findings_file" ]]; then
+            echo '[]' > "$findings_file"
+          fi
+          would_block=false
+          if [[ $ec -ne 0 ]]; then
+            would_block=true
+          fi
+          count=$(python3 -c "import json; print(len(json.load(open('$findings_file'))))")
+          if [[ "$count" -gt 0 ]]; then
+            would_block=true
+          fi
+          echo "would_block=$would_block" >> "$GITHUB_OUTPUT"
+          if [[ "${{ inputs.report_only }}" == 'true' ]]; then
+            python3 b-team-checks/ci/bteam_findings.py publish \
+              --findings "$findings_file" --check first-red-guard \
+              --repo "${{ github.repository }}" --report-only
+            exit 0
+          fi
+          exit "$ec"
+      - name: Upload bteam-findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bteam-findings
+          path: ${{ runner.temp }}/bteam-findings.json
+          retention-days: 14
+          if-no-files-found: warn

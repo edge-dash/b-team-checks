@@ -14,6 +14,8 @@ Shared, versioned guard scripts and reusable GitHub Actions workflows for B Team
 | `bin/launch-guard.py` | Cloud-agent launch policy | Box |
 | `ci/first-red-breaker.sh` | First-red circuit breaker (CI half) | GitHub Actions |
 | `ci/weakened-tests.py` | Weakened-test detector | GitHub Actions |
+| `ci/bteam_findings.py` | Annotations + summary + JSON artifact helper | GitHub Actions |
+| `bin/weekly-findings.py` | Weekly findings rollup (`gh` + artifacts) | Box |
 | `config/repos.json` | Per-repo prepush, risky paths, test globs, main CI names |
 | `config/launch-policy.json` | Allowed models, escalation rules |
 | `config/hygiene.json` | Repos scanned by hygiene script |
@@ -24,9 +26,18 @@ Labels referenced (created on **app** repos in phase 2): `retry-ok`, `test-chang
 
 Pin `ref` to tag **`v1`** (after Konstantin tags `main`).
 
+### Report-only mode (one-week adoption)
+
+Set `report_only: true` on reusable workflow calls. Checks still run the same detection, but the job **always succeeds** (no red check, no merge/push block). Findings appear as `::warning::` annotations, lines like `BTEAM_FINDING {"repo":...}` in the job summary, and a `bteam-findings` artifact (JSON, 14-day retention).
+
+- **Do not** use `needs: [first_red_guard]` while report-only is enabled — heavy jobs must not wait on the guard.
+- `first-red-guard` exposes `would_block` (`true`/`false`) if you want telemetry without blocking.
+
 ### First-red guard
 
 Blocks heavy CI when this branch already had a failing run of the same workflow (P23). Skipped when the PR has label `retry-ok`.
+
+**Enforcing (default):**
 
 ```yaml
 jobs:
@@ -38,8 +49,8 @@ jobs:
       pull-requests: read
       contents: read
     with:
-      workflow_file: ci.yml          # file under .github/workflows/
-      workflow_name: ci               # optional fallback display name
+      workflow_file: ci.yml
+      workflow_name: ci
       checks_ref: v1
 
   checks:
@@ -47,9 +58,33 @@ jobs:
     # ...
 ```
 
+**Report-only (app repos — brea, certifyrep, wholesale-deals, setupedge):**
+
+```yaml
+jobs:
+  first_red_guard:
+    if: github.event_name == 'pull_request'
+    uses: edge-dash/b-team-checks/.github/workflows/first-red-guard.yml@v1
+    permissions:
+      actions: read
+      pull-requests: read
+      contents: read
+    with:
+      workflow_file: ci.yml
+      workflow_name: ci
+      checks_ref: v1
+      report_only: true
+
+  checks:
+    # no needs: first_red_guard in report-only mode
+    # ...
+```
+
 ### Test integrity
 
 Fails when tests are weakened unless label `test-change-reviewed` is set **and** the PR body has a `Test changes` section.
+
+**Enforcing:**
 
 ```yaml
 name: Test integrity
@@ -70,8 +105,21 @@ jobs:
     if: github.event_name == 'pull_request'
     uses: edge-dash/b-team-checks/.github/workflows/test-integrity.yml@v1
     with:
-      repo_key: brea    # key in config/repos.json
+      repo_key: brea
       checks_ref: v1
+```
+
+**Report-only:**
+
+```yaml
+jobs:
+  integrity:
+    if: github.event_name == 'pull_request'
+    uses: edge-dash/b-team-checks/.github/workflows/test-integrity.yml@v1
+    with:
+      repo_key: brea
+      checks_ref: v1
+      report_only: true
 ```
 
 `repo_key` values shipped today: `brea`, `certifyrep`, `wholesale-deals`, `setupedge`, `b-team-operating-manual`.
@@ -114,6 +162,24 @@ bash /path/to/b-team-checks/bin/prepush-check.sh brea
 bash /path/to/b-team-checks/bin/prepush-check.sh --install brea
 ```
 
+Report-only (always exit 0; append `BTEAM_FINDING` lines to `.git/bteam-prepush/findings.log`):
+
+```bash
+bash /path/to/b-team-checks/bin/prepush-check.sh --report-only brea
+# or: BTEAM_REPORT_ONLY=1 bash .../prepush-check.sh brea
+```
+
+### `bin/weekly-findings.py`
+
+Read-only rollup of `bteam-findings` artifacts from GitHub Actions (requires `gh` and `GH_TOKEN`):
+
+```bash
+export GH_TOKEN=...   # repo read + actions read on app repos
+python3 /path/to/b-team-checks/bin/weekly-findings.py \
+  konstantinbozukov/brea konstantinbozukov/certifyrep \
+  --days 7
+```
+
 ### `bin/actions-hygiene.py`
 
 ```bash
@@ -131,6 +197,7 @@ python3 bin/launch-guard.py --request launch.json
 ```bash
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 bash -n ci/first-red-breaker.sh bin/safe-merge.sh bin/prepush-check.sh
+python3 -m py_compile ci/bteam_findings.py bin/weekly-findings.py
 ```
 
 CI runs the same on every PR (`Unit tests` workflow).
