@@ -7,10 +7,54 @@ if [[ -z "${REPO:-}" || -z "${BRANCH:-}" ]]; then
   exit 2
 fi
 
+REPORT_ONLY="${BTEAM_REPORT_ONLY:-0}"
+FINDINGS_FILE="${BTEAM_FINDINGS_FILE:-}"
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+PUBLISH_PY="${SCRIPT_DIR}/bteam_findings.py"
+
+init_findings() {
+  if [[ -n "$FINDINGS_FILE" ]]; then
+    echo '[]' > "$FINDINGS_FILE"
+  fi
+}
+
+record_finding() {
+  local detail=$1
+  local severity=${2:-error}
+  if [[ -z "$FINDINGS_FILE" ]]; then
+    return 0
+  fi
+  extra=()
+  if [[ -n "${PR_NUMBER:-}" ]]; then
+    extra+=(--pr "$PR_NUMBER")
+  fi
+  python3 "$PUBLISH_PY" add --findings "$FINDINGS_FILE" --check first-red-guard \
+    --detail "$detail" --severity "$severity" \
+    --repo "${REPO:-}" "${extra[@]}"
+}
+
+finish_report_only() {
+  local would_block=$1
+  if [[ "$REPORT_ONLY" == "1" || "$REPORT_ONLY" == "true" ]]; then
+    if [[ "$would_block" == "1" ]]; then
+      echo "report-only: would have blocked (first-red guard)."
+    else
+      echo "report-only: would not block (first-red guard)."
+    fi
+    if [[ -n "$FINDINGS_FILE" && -f "$PUBLISH_PY" ]]; then
+      python3 "$PUBLISH_PY" publish --findings "$FINDINGS_FILE" --check first-red-guard \
+        --repo "${REPO:-}" --report-only || true
+    fi
+    exit 0
+  fi
+  return 1
+}
+
 LABELS="${LABELS:-}"
+init_findings
 if [[ ",${LABELS}," == *",retry-ok,"* ]]; then
   echo "retry-ok label present; guard skipped."
-  exit 0
+  finish_report_only 0 || exit 0
 fi
 
 WORKFLOW_FILE="${WORKFLOW_FILE:-}"
@@ -59,10 +103,12 @@ for run in data.get("workflow_runs") or []:
         sys.exit(1)
 sys.exit(0)
 PY
-  echo "P23: this branch already had a red CI run; stop and report instead of pushing fixes."
+  detail="P23: this branch already had a red CI run; stop and report instead of pushing fixes."
+  echo "$detail"
   echo "Konstantin can add the label retry-ok to allow another run."
-  exit 1
+  record_finding "$detail"
+  finish_report_only 1 || exit 1
 fi
 
 echo "first-red guard: no prior failing run on this branch for this workflow."
-exit 0
+finish_report_only 0 || exit 0

@@ -262,6 +262,8 @@ def main() -> int:
     ap.add_argument("--repo-key", default=None)
     ap.add_argument("--labels", default=os.environ.get("PR_LABELS", ""))
     ap.add_argument("--pr-body", default=os.environ.get("PR_BODY", ""))
+    ap.add_argument("--findings-out", default=None, help="Write JSON findings list to this path")
+    ap.add_argument("--report-only", action="store_true", help="Always exit 0 after detection")
     args = ap.parse_args()
 
     cfg = load_config(Path(args.config))
@@ -278,6 +280,27 @@ def main() -> int:
 
     labels = [x.strip() for x in args.labels.split(",") if x.strip()]
     reviewed = "test-change-reviewed" in labels
+
+    repo_slug = os.environ.get("GITHUB_REPOSITORY", "")
+    pr_num = os.environ.get("GITHUB_EVENT_PULL_REQUEST_NUMBER", "")
+    pr_int = int(pr_num) if str(pr_num).isdigit() else None
+
+    def write_findings_json(details: list[str]) -> None:
+        if not args.findings_out:
+            return
+        payload = [
+            {
+                "repo": repo_slug,
+                "pr": pr_int,
+                "check": "test-integrity",
+                "severity": "error",
+                "detail": d,
+            }
+            for d in details
+        ]
+        Path(args.findings_out).write_text(
+            json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+        )
 
     all_findings: list[str] = []
     for status, path, dest in diff_name_status(merge_base, args.head):
@@ -298,11 +321,15 @@ def main() -> int:
             print(f"- {f}")
         if reviewed:
             if not has_test_changes_section(args.pr_body or os.environ.get("GITHUB_EVENT_PULL_REQUEST_BODY", "")):
-                print("Label test-change-reviewed present but PR description lacks a 'Test changes' section.")
-                return 1
+                msg = "Label test-change-reviewed present but PR description lacks a 'Test changes' section."
+                print(msg)
+                write_findings_json([msg, *all_findings])
+                return 0 if args.report_only else 1
             print("Label present and Test changes section found; allowing.")
+            write_findings_json([])
             return 0
-        return 1
+        write_findings_json(all_findings)
+        return 0 if args.report_only else 1
 
     if reviewed and not has_test_changes_section(args.pr_body or os.environ.get("GITHUB_EVENT_PULL_REQUEST_BODY", "")):
         print("Label test-change-reviewed without findings still requires Test changes section when tests were touched.")
@@ -312,8 +339,11 @@ def main() -> int:
             for st, p, _ in diff_name_status(merge_base, args.head)
         )
         if touched:
-            return 1
+            msg = "test-change-reviewed label without required Test changes section."
+            write_findings_json([msg])
+            return 0 if args.report_only else 1
 
+    write_findings_json([])
     print("weakened-tests: no weakening detected.")
     return 0
 

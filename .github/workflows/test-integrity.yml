@@ -11,6 +11,11 @@ on:
         required: false
         type: string
         default: v1
+      report_only:
+        description: Report findings without failing the job (no red check)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,11 +43,39 @@ jobs:
         env:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          FINDINGS_FILE: ${{ runner.temp }}/bteam-findings.json
         run: |
+          set +e
+          extra=()
+          if [[ "${{ inputs.report_only }}" == 'true' ]]; then
+            extra+=(--report-only)
+          fi
           python3 b-team-checks/ci/weakened-tests.py \
+            "${extra[@]}" \
+            --findings-out "$FINDINGS_FILE" \
             --base "origin/${{ github.base_ref }}" \
             --head HEAD \
             --config b-team-checks/config/repos.json \
             --repo-key "${{ inputs.repo_key }}" \
             --labels "${{ join(github.event.pull_request.labels.*.name, ',') }}" \
             --pr-body "${{ github.event.pull_request.body }}"
+          ec=$?
+          set -e
+          if [[ ! -f "$FINDINGS_FILE" ]]; then
+            echo '[]' > "$FINDINGS_FILE"
+          fi
+          if [[ "${{ inputs.report_only }}" == 'true' ]]; then
+            python3 b-team-checks/ci/bteam_findings.py publish \
+              --findings "$FINDINGS_FILE" --check test-integrity \
+              --repo "${{ github.repository }}" --report-only
+            exit 0
+          fi
+          exit "$ec"
+      - name: Upload bteam-findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bteam-findings
+          path: ${{ runner.temp }}/bteam-findings.json
+          retention-days: 14
+          if-no-files-found: warn

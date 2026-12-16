@@ -8,8 +8,33 @@ CONFIG="${ROOT}/config/repos.json"
 
 usage() {
   echo "Usage: prepush-check.sh <repo-key>   # from repo root" >&2
+  echo "       prepush-check.sh --report-only <repo-key>" >&2
   echo "       prepush-check.sh --install <repo-key>  # install pre-push hook" >&2
+  echo "  Env: BTEAM_REPORT_ONLY=1 same as --report-only" >&2
   exit 2
+}
+
+REPORT_ONLY=false
+if [[ "${BTEAM_REPORT_ONLY:-}" == "1" || "${BTEAM_REPORT_ONLY:-}" == "true" ]]; then
+  REPORT_ONLY=true
+fi
+
+FINDINGS_COUNT=0
+
+log_finding() {
+  local check=$1
+  local detail=$2
+  FINDINGS_COUNT=$((FINDINGS_COUNT + 1))
+  local repo_slug=${BTEAM_REPO:-unknown}
+  local marker_dir
+  marker_dir="$(git rev-parse --git-dir 2>/dev/null)/bteam-prepush"
+  mkdir -p "$marker_dir"
+  local log="${marker_dir}/findings.log"
+  local ts
+  ts=$(date -Iseconds)
+  printf '%s check=%s detail=%s\n' "$ts" "$check" "$detail" >> "$log"
+  printf 'BTEAM_FINDING {"repo":"%s","check":"%s","severity":"error","detail":"%s"}\n' \
+    "$repo_slug" "$check" "$detail"
 }
 
 install_hook() {
@@ -66,11 +91,25 @@ sys.exit(1)
       continue
     fi
     echo ">> $cmd"
-    bash -c "$cmd"
+    if $REPORT_ONLY; then
+      set +e
+      bash -c "$cmd"
+      st=$?
+      set -e
+      if [[ $st -ne 0 ]]; then
+        log_finding prepush-command "command failed ($st): $cmd"
+      fi
+    else
+      bash -c "$cmd"
+    fi
   done
 }
 
 hook_mode=false
+if [[ "${1:-}" == "--report-only" ]]; then
+  REPORT_ONLY=true
+  shift
+fi
 if [[ "${1:-}" == "--install" ]]; then
   [[ $# -lt 2 ]] && usage
   install_hook "$2"
@@ -86,7 +125,13 @@ REPO_KEY=$1
 
 cd "$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "not in a git repo" >&2; exit 1; }
 
+BTEAM_REPO=$(git remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/](.+/.+?)(\.git)?$#\1#' || echo "unknown")
+
 if $hook_mode; then
+  if $REPORT_ONLY; then
+    echo "report-only: pre-push hook not enforcing markers or CI red runs."
+    exit 0
+  fi
   while read -r _remote _url; do
     :
   done
@@ -123,9 +168,15 @@ for r in runs:
 fi
 
 run_commands "$REPO_KEY"
+
 sha=$(git rev-parse HEAD)
 marker_dir="$(git rev-parse --git-dir)/bteam-prepush"
 mkdir -p "$marker_dir"
+if $REPORT_ONLY; then
+  printf '%s\ncommands ok (report-only)\n' "$(date -Iseconds)" > "${marker_dir}/${sha}"
+  echo "report-only: prepush finished (exit 0). See .git/bteam-prepush/findings.log"
+  exit 0
+fi
 printf '%s\ncommands ok\n' "$(date -Iseconds)" > "${marker_dir}/${sha}"
 echo "pre-push marker written for ${sha}"
 exit 0

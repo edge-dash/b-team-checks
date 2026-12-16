@@ -1,0 +1,9 @@
+[
+  {
+    "repo": "konstantinbozukov/brea",
+    "pr": 42,
+    "check": "test-integrity",
+    "severity": "error",
+    "detail": "src/foo.test.ts: net decrease of 2 assertion(s)"
+  }
+]
