@@ -2,7 +2,7 @@
 
 Shared, versioned guard scripts and reusable GitHub Actions workflows for B Team repos.
 
-**Public repo** — no secrets, tokens, or internal data. Pin consumers to tag `v1` after release.
+**Public repo** — no secrets, tokens, or internal data. Pin consumers to **`v1.2.0`** (or a commit SHA). The floating tag **`v1`** is frozen at **1.0**; see `CHANGELOG.md` and `docs/RELEASING.md`.
 
 ## Layout
 

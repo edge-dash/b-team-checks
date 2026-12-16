@@ -7,7 +7,8 @@ ROOT="${BTEAM_CHECKS_ROOT:-$SCRIPT_DIR/..}"
 CONFIG="${ROOT}/config/repos.json"
 
 usage() {
-  echo "Usage: safe-merge.sh <owner/repo> <pr-number> <expected-head-sha> [--method squash|merge|rebase] [--his-merge \"quote\"] [--dry-run]" >&2
+  echo "Usage: safe-merge.sh <owner/repo> <pr-number> [--match-head-commit <reviewed SHA>] [--method squash|merge|rebase] [--his-merge \"quote\"] [--dry-run]" >&2
+  echo "  Legacy: safe-merge.sh <owner/repo> <pr-number> <expected-head-sha> ..." >&2
   exit 2
 }
 
@@ -18,23 +19,33 @@ for arg in "$@"; do
 done
 [[ -n "${SAFE_MERGE_ADMIN:-}" ]] && die "SAFE_MERGE_ADMIN is set"
 
-[[ $# -lt 3 ]] && usage
+[[ $# -lt 2 ]] && usage
 REPO_SLUG=$1
 PR_NUM=$2
-EXPECTED_SHA=$3
-shift 3
+shift 2
 METHOD=squash
 HIS_MERGE=""
 DRY_RUN=false
+EXPECTED_SHA=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --match-head-commit) EXPECTED_SHA=$2; shift 2 ;;
     --method) METHOD=$2; shift 2 ;;
     --his-merge) HIS_MERGE=$2; shift 2 ;;
     --dry-run) DRY_RUN=true; shift ;;
-    *) die "unknown arg $1" ;;
+    *)
+      if [[ -z "$EXPECTED_SHA" && "$1" =~ ^[0-9a-f]{40}$ ]]; then
+        EXPECTED_SHA=$1
+        shift
+      else
+        die "unknown arg $1"
+      fi
+      ;;
   esac
 done
+
+[[ -z "$EXPECTED_SHA" ]] && die "missing reviewed head SHA (--match-head-commit or positional)"
 
 repo_name=${REPO_SLUG##*/}
 REPO_CFG=$(python3 -c "
@@ -177,6 +188,7 @@ fi
 
 result=$(gh api -X PUT "repos/${REPO_SLUG}/pulls/${PR_NUM}/merge" \
   -f sha="$EXPECTED_SHA" -f merge_method="$METHOD" 2>&1) || die "merge API failed: $result"
+# GitHub merge API uses sha= expected head; --match-head-commit documents reviewed SHA contract
 
 merge_sha=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('sha',''))" 2>/dev/null || true)
 echo "Merged. commit=${merge_sha:-(see gh)}"

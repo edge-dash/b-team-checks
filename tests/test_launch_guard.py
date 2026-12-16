@@ -25,8 +25,10 @@ class TestLaunchGuard(unittest.TestCase):
             "repo": "konstantinbozukov/brea",
             "model": "composer-2.5",
             "fast": False,
+            "variant": "default",
             "branch": "main",
             "task": "fix the thing",
+            "task_id": "brea-fix-1",
         }
         d.update(kw)
         return d
@@ -42,6 +44,16 @@ class TestLaunchGuard(unittest.TestCase):
 
     def test_refuses_fast_true(self):
         r = run_guard(self.base(fast=True))
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_refuses_fast_variant(self):
+        r = run_guard(self.base(variant="fast"))
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_refuses_missing_task_id(self):
+        d = self.base()
+        del d["task_id"]
+        r = run_guard(d)
         self.assertNotEqual(r.returncode, 0)
 
     def test_refuses_fast_in_name(self):

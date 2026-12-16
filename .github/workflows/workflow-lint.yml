@@ -1,0 +1,104 @@
+name: B Team workflow lint
+on:
+  workflow_call:
+    inputs:
+      checks_ref:
+        required: false
+        type: string
+        default: v1
+      report_only:
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - "ci/**"
+      - "config/actionlint-pin.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        with:
+          python-version: "3.12"
+      - name: Install pipx and zizmor (pinned)
+        run: |
+          pipx install 'zizmor==1.17.0' --force
+          pipx ensurepath
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install actionlint (pinned, checksum verified)
+        run: |
+          set -euo pipefail
+          pin='config/actionlint-pin.json'
+          ver=$(python3 -c "import json; print(json.load(open('$pin'))['version'])")
+          asset=$(python3 -c "import json; print(json.load(open('$pin'))['asset'])")
+          want=$(python3 -c "import json; print(json.load(open('$pin'))['sha256'])")
+          url="https://github.com/rhysd/actionlint/releases/download/v${ver}/${asset}"
+          curl -fsSL -o /tmp/actionlint.tgz "$url"
+          got=$(sha256sum /tmp/actionlint.tgz | awk '{print $1}')
+          test "$got" = "$want"
+          tar -xzf /tmp/actionlint.tgz -C /tmp
+          sudo mv /tmp/actionlint /usr/local/bin/
+      - name: Run linters
+        id: linters
+        run: |
+          set +e
+          REPORT_ONLY="${{ github.event_name == 'workflow_call' && inputs.report_only && '1' || '' }}"
+          actionlint -no-color 2>&1 | tee /tmp/actionlint.out
+          ec_a=$?
+          zizmor --format json --no-exit-codes .github/workflows > /tmp/zizmor.json 2>/tmp/zizmor.stderr
+          ec_z=$?
+          hygiene_extra=()
+          if [[ "$REPORT_ONLY" == '1' ]]; then hygiene_extra+=(--report-only); fi
+          python3 ci/workflow_hygiene.py --root . --findings-out /tmp/wf-hygiene.json "${hygiene_extra[@]}"
+          ec_h=$?
+          echo "[]" > "${{ runner.temp }}/bteam-findings.json"
+          if [[ -s /tmp/actionlint.out ]]; then
+            python3 ci/parse_external_linters.py --tool actionlint --input /tmp/actionlint.out \
+              --findings-out "${{ runner.temp }}/bteam-findings.json" || true
+          fi
+          if [[ -s /tmp/zizmor.json ]]; then
+            python3 ci/parse_external_linters.py --tool zizmor --input /tmp/zizmor.json \
+              --findings-out "${{ runner.temp }}/bteam-findings.json" || true
+          fi
+          if [[ -f /tmp/wf-hygiene.json ]]; then
+            python3 ci/merge_findings.py --out "${{ runner.temp }}/bteam-findings.json" \
+              "${{ runner.temp }}/bteam-findings.json" /tmp/wf-hygiene.json
+          fi
+          ec=0
+          if [[ $ec_a -ne 0 ]]; then ec=$ec_a; fi
+          if [[ $ec_z -ne 0 && $ec -eq 0 ]]; then ec=$ec_z; fi
+          if [[ $ec_h -ne 0 ]]; then ec=$ec_h; fi
+          echo "exit_code=$ec" >> "$GITHUB_OUTPUT"
+      - name: Publish findings
+        if: always()
+        env:
+          LINTERS_EXIT_CODE: ${{ steps.linters.outputs.exit_code }}
+        run: |
+          f="${{ runner.temp }}/bteam-findings.json"
+          [[ -f "$f" ]] || echo '[]' > "$f"
+          python3 ci/bteam_findings.py publish --findings "$f" --check workflow-lint \
+            --repo "${{ github.repository }}" --report-only
+          if [[ "${{ github.event_name == 'workflow_call' && inputs.report_only }}" == 'true' ]]; then
+            exit 0
+          fi
+          exit "${LINTERS_EXIT_CODE}"
+      - name: Upload bteam-findings
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bteam-findings
+          path: ${{ runner.temp }}/bteam-findings.json
+          retention-days: 14
+          if-no-files-found: warn

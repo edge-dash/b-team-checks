@@ -79,7 +79,15 @@ class TestSafeMerge(unittest.TestCase):
             e["PATH"] = f"{td}:{e.get('PATH','')}"
             e["BTEAM_CHECKS_ROOT"] = str(ROOT)
             return subprocess.run(
-                ["bash", str(SCRIPT), "konstantinbozukov/certifyrep", "1", "abc123", *args],
+                [
+                    "bash",
+                    str(SCRIPT),
+                    "konstantinbozukov/certifyrep",
+                    "1",
+                    "--match-head-commit",
+                    "abc123",
+                    *args,
+                ],
                 capture_output=True,
                 text=True,
                 env=e,

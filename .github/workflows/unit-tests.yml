@@ -14,9 +14,12 @@ permissions:
 jobs:
   unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        with:
+          python-version: "3.12"
       - name: Python unit tests
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Shell syntax
@@ -24,3 +27,8 @@ jobs:
           bash -n ci/first-red-breaker.sh
           bash -n bin/safe-merge.sh
           bash -n bin/prepush-check.sh
+      - name: workflow_hygiene self-check
+        run: python3 ci/workflow_hygiene.py --root .
+
+  workflow_lint:
+    uses: ./.github/workflows/workflow-lint.yml
