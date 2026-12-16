@@ -1,0 +1,26 @@
+name: Unit tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: unit-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python unit tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Shell syntax
+        run: |
+          bash -n ci/first-red-breaker.sh
+          bash -n bin/safe-merge.sh
+          bash -n bin/prepush-check.sh

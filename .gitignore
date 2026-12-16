@@ -1,0 +1,5 @@
+tests/fixtures/weakened-repo/.git/
+tests/fixtures/weakened-repo/src/
+!tests/fixtures/weakened-repo/.gitkeep
+__pycache__/
+*.pyc

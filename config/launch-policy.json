@@ -1,0 +1,7 @@
+{
+  "allowed_models": ["composer-2.5"],
+  "escalation_models": ["grok-4.7"],
+  "banned_patterns": ["fast"],
+  "require_explicit_model": true,
+  "require_fast_off": true
+}
