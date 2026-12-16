@@ -55,9 +55,9 @@ jobs:
         run: |
           set +e
           REPORT_ONLY="${{ github.event_name == 'workflow_call' && inputs.report_only && '1' || '' }}"
-          actionlint -color never 2>&1 | tee /tmp/actionlint.out
+          actionlint -no-color 2>&1 | tee /tmp/actionlint.out
           ec_a=$?
-          zizmor --format plain .github/workflows 2>&1 | tee /tmp/zizmor.out
+          zizmor --format json --no-exit-codes .github/workflows > /tmp/zizmor.json 2>/tmp/zizmor.stderr
           ec_z=$?
           hygiene_extra=()
           if [[ "$REPORT_ONLY" == '1' ]]; then hygiene_extra+=(--report-only); fi
@@ -68,8 +68,8 @@ jobs:
             python3 ci/parse_external_linters.py --tool actionlint --input /tmp/actionlint.out \
               --findings-out "${{ runner.temp }}/bteam-findings.json" || true
           fi
-          if [[ -s /tmp/zizmor.out ]]; then
-            python3 ci/parse_external_linters.py --tool zizmor --input /tmp/zizmor.out \
+          if [[ -s /tmp/zizmor.json ]]; then
+            python3 ci/parse_external_linters.py --tool zizmor --input /tmp/zizmor.json \
               --findings-out "${{ runner.temp }}/bteam-findings.json" || true
           fi
           if [[ -f /tmp/wf-hygiene.json ]]; then
@@ -83,19 +83,17 @@ jobs:
           echo "exit_code=$ec" >> "$GITHUB_OUTPUT"
       - name: Publish findings
         if: always()
+        env:
+          LINTERS_EXIT_CODE: ${{ steps.linters.outputs.exit_code }}
         run: |
           f="${{ runner.temp }}/bteam-findings.json"
           [[ -f "$f" ]] || echo '[]' > "$f"
-          extra=()
-          if [[ "${{ github.event_name == 'workflow_call' && inputs.report_only }}" == 'true' ]]; then
-            extra+=(--report-only)
-          fi
           python3 ci/bteam_findings.py publish --findings "$f" --check workflow-lint \
-            --repo "${{ github.repository }}" "${extra[@]}"
+            --repo "${{ github.repository }}" --report-only
           if [[ "${{ github.event_name == 'workflow_call' && inputs.report_only }}" == 'true' ]]; then
             exit 0
           fi
-          exit "${{ steps.linters.outputs.exit_code }}"
+          exit "${LINTERS_EXIT_CODE}"
       - name: Upload bteam-findings
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
