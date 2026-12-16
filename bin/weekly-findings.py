@@ -78,6 +78,11 @@ def pr_link(repo: str, pr: Any) -> str:
     return f"https://github.com/{repo}/pull/{pr}"
 
 
+def would_have_blocked(f: dict[str, Any]) -> bool:
+    sev = str(f.get("severity") or "error").lower()
+    return sev not in ("info", "notice", "warning")
+
+
 def render_markdown(by_repo: dict[str, list[dict[str, Any]]]) -> str:
     lines: list[str] = ["# B Team weekly findings", ""]
     for repo in sorted(by_repo):
@@ -88,19 +93,24 @@ def render_markdown(by_repo: dict[str, list[dict[str, Any]]]) -> str:
             lines.append("_No findings in window._")
             lines.append("")
             continue
-        by_check: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        # Group by check + rule_id (or detail prefix)
+        groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
         for it in items:
-            by_check[str(it.get("check") or "unknown")].append(it)
-        for check in sorted(by_check):
-            chunk = by_check[check]
-            lines.append(f"### {check} ({len(chunk)})")
-            lines.append("")
-            for f in chunk:
-                pr = f.get("pr")
-                link = pr_link(repo, pr)
-                pr_bit = f" [PR#{pr}]({link})" if link else ""
-                lines.append(f"- **{f.get('severity', 'error')}**: {f.get('detail', '')}{pr_bit}")
-            lines.append("")
+            check = str(it.get("check") or "unknown")
+            rule = str(it.get("rule_id") or it.get("detail", "")[:60])
+            groups[(check, rule)].append(it)
+        lines.append("| check | rule | count | would have blocked | example |")
+        lines.append("| --- | --- | ---: | --- | --- |")
+        for (check, rule) in sorted(groups):
+            chunk = groups[(check, rule)]
+            block_n = sum(1 for f in chunk if would_have_blocked(f))
+            would = "yes" if block_n else "no"
+            example = chunk[0]
+            pr = example.get("pr")
+            link = pr_link(repo, pr)
+            ex_bit = f"[PR#{pr}]({link})" if link else (example.get("detail") or "")[:80]
+            lines.append(f"| {check} | {rule} | {len(chunk)} | {would} | {ex_bit} |")
+        lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 

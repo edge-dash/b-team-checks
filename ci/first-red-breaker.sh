@@ -51,9 +51,17 @@ finish_report_only() {
 }
 
 LABELS="${LABELS:-}"
+HEAD_SHA="${HEAD_SHA:-}"
 init_findings
 if [[ ",${LABELS}," == *",retry-ok,"* ]]; then
-  echo "retry-ok label present; guard skipped."
+  echo "retry-ok label present; guard skipped for this run."
+  if [[ -n "${PR_NUMBER:-}" && -n "${REPO:-}" ]] && command -v gh >/dev/null 2>&1; then
+    label_id=$(gh api "repos/${REPO}/labels/retry-ok" --jq .name 2>/dev/null || true)
+    if [[ "$label_id" == "retry-ok" ]]; then
+      gh api -X DELETE "repos/${REPO}/issues/${PR_NUMBER}/labels/retry-ok" >/dev/null 2>&1 || true
+      echo "cleared retry-ok label after one use."
+    fi
+  fi
   finish_report_only 0 || exit 0
 fi
 
@@ -83,9 +91,9 @@ EVENT_FILTER="${EVENT_FILTER:-pull_request}"
 
 runs_json=$(gh api "${WF_PATH}?branch=${BRANCH}&event=${EVENT_FILTER}&per_page=50" 2>/dev/null) || runs_json='{"workflow_runs":[]}'
 
-if ! python3 - "$runs_json" "$CURRENT_RUN_ID" <<'PY'; then
+if ! python3 - "$runs_json" "$CURRENT_RUN_ID" "$HEAD_SHA" <<'PY'; then
 import json, sys
-runs_json, current = sys.argv[1], sys.argv[2]
+runs_json, current, head_sha = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
     data = json.loads(runs_json)
 except json.JSONDecodeError:
@@ -98,12 +106,15 @@ for run in data.get("workflow_runs") or []:
     concl = run.get("conclusion")
     if concl in (None, "cancelled", "skipped"):
         continue
+    run_head = run.get("head_sha") or run.get("head_commit", {}).get("id") or ""
+    if head_sha and run_head and run_head != head_sha:
+        continue
     if concl in bad:
-        print(f"Earlier run id={rid} conclusion={concl}", file=sys.stderr)
+        print(f"Earlier run id={rid} head={run_head} conclusion={concl}", file=sys.stderr)
         sys.exit(1)
 sys.exit(0)
 PY
-  detail="P23: this branch already had a red CI run; stop and report instead of pushing fixes."
+  detail="P23: this workflow already had a red run for the current head commit; stop and report instead of pushing fixes."
   echo "$detail"
   echo "Konstantin can add the label retry-ok to allow another run."
   record_finding "$detail"

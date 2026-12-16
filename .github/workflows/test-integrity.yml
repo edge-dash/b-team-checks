@@ -29,17 +29,17 @@ jobs:
   weakened_tests:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: edge-dash/b-team-checks
           ref: ${{ inputs.checks_ref }}
           path: b-team-checks
-      - name: Detect weakened tests
+      - name: Detect weakened tests and guard weakening
         env:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -50,30 +50,46 @@ jobs:
           if [[ "${{ inputs.report_only }}" == 'true' ]]; then
             extra+=(--report-only)
           fi
+          echo '[]' > "$FINDINGS_FILE"
           python3 b-team-checks/ci/weakened-tests.py \
             "${extra[@]}" \
-            --findings-out "$FINDINGS_FILE" \
+            --findings-out "$FINDINGS_FILE.part1" \
             --base "origin/${{ github.base_ref }}" \
             --head HEAD \
             --config b-team-checks/config/repos.json \
             --repo-key "${{ inputs.repo_key }}" \
-            --labels "${{ join(github.event.pull_request.labels.*.name, ',') }}" \
-            --pr-body "${{ github.event.pull_request.body }}"
-          ec=$?
+            --labels "$PR_LABELS" \
+            --pr-body "$PR_BODY"
+          ec1=$?
+          python3 b-team-checks/ci/guard-weakening.py \
+            "${extra[@]}" \
+            --findings-out "$FINDINGS_FILE.part2" \
+            --base "origin/${{ github.base_ref }}" \
+            --head HEAD \
+            --policy-path b-team-checks/config/guard-weakening.json \
+            --labels "$PR_LABELS" \
+            --pr-body "$PR_BODY"
+          ec2=$?
+          python3 b-team-checks/ci/merge_findings.py --out "$FINDINGS_FILE" \
+            "${FINDINGS_FILE}.part1" "${FINDINGS_FILE}.part2"
+          ec=$(( ec1 > 0 || ec2 > 0 ? 1 : 0 ))
           set -e
-          if [[ ! -f "$FINDINGS_FILE" ]]; then
-            echo '[]' > "$FINDINGS_FILE"
-          fi
           if [[ "${{ inputs.report_only }}" == 'true' ]]; then
             python3 b-team-checks/ci/bteam_findings.py publish \
               --findings "$FINDINGS_FILE" --check test-integrity \
               --repo "${{ github.repository }}" --report-only
             exit 0
           fi
-          exit "$ec"
+          if [[ $ec -ne 0 ]]; then
+            python3 b-team-checks/ci/bteam_findings.py publish \
+              --findings "$FINDINGS_FILE" --check test-integrity \
+              --repo "${{ github.repository }}"
+            exit "$ec"
+          fi
+          exit 0
       - name: Upload bteam-findings
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bteam-findings
           path: ${{ runner.temp }}/bteam-findings.json

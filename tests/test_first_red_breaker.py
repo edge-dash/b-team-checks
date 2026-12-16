@@ -52,16 +52,34 @@ class TestFirstRedBreaker(unittest.TestCase):
                 "WORKFLOW_FILE": "ci.yml",
                 "LABELS": "",
                 "GITHUB_RUN_ID": "999",
+                "HEAD_SHA": "deadbeef",
             },
             {
                 "workflow_runs": [
                     {"id": 999, "conclusion": None},
-                    {"id": 1, "conclusion": "failure"},
+                    {"id": 1, "conclusion": "failure", "head_sha": "deadbeef"},
                 ]
             },
         )
         self.assertEqual(r.returncode, 1)
         self.assertIn("P23", r.stdout + r.stderr)
+
+    def test_prior_failure_other_sha_ignored(self):
+        r = self.run_script(
+            {
+                "REPO": "o/r",
+                "BRANCH": "b",
+                "WORKFLOW_FILE": "ci.yml",
+                "GITHUB_RUN_ID": "999",
+                "HEAD_SHA": "newsha",
+            },
+            {
+                "workflow_runs": [
+                    {"id": 1, "conclusion": "failure", "head_sha": "oldsha"},
+                ]
+            },
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_clean_passes(self):
         r = self.run_script(

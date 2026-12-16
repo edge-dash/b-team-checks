@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "note": "Read from the base branch at scan time; PR cannot loosen this file to disable rules."
+}

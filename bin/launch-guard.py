@@ -12,8 +12,21 @@ from pathlib import Path
 LOG_PATH = Path.home() / ".local/state/bteam/launches.log"
 
 
-def load_policy(root: Path) -> dict:
-    with (root / "config/launch-policy.json").open(encoding="utf-8") as f:
+def load_policy(root: Path, policy_ref: str | None = None) -> dict:
+    rel = "config/launch-policy.json"
+    if policy_ref:
+        import subprocess
+
+        r = subprocess.run(
+            ["git", "show", f"{policy_ref}:{rel}"],
+            capture_output=True,
+            text=True,
+            cwd=root,
+            check=False,
+        )
+        if r.returncode == 0 and r.stdout.strip():
+            return json.loads(r.stdout)
+    with (root / rel).open(encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -36,11 +49,16 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--request", required=True, help="JSON file with launch request")
     ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    ap.add_argument(
+        "--policy-ref",
+        default="origin/main",
+        help="Git ref to read config/launch-policy.json from (base/main; PR cannot weaken)",
+    )
     ap.add_argument("--running-json", default=None, help="JSON list of running agents [{repo,branch}]")
     args = ap.parse_args()
 
     root = Path(args.root)
-    policy = load_policy(root)
+    policy = load_policy(root, args.policy_ref)
 
     with open(args.request, encoding="utf-8") as f:
         req = json.load(f)
@@ -49,8 +67,11 @@ def main() -> int:
     if policy.get("require_explicit_model") and not model:
         return refuse("model is missing or empty (pass explicitly)")
 
-    if req.get("fast") is True:
-        return refuse("fast must be false")
+    if req.get("fast") is True or str(req.get("variant", "")).lower() == "fast":
+        return refuse("fast variant must be false")
+
+    if policy.get("require_fast_off") and req.get("fast") not in (False, None, ""):
+        return refuse("fast must be explicitly false")
 
     if model_banned(model, policy):
         return refuse(f"model {model!r} matches banned pattern (never fast)")
@@ -68,9 +89,12 @@ def main() -> int:
             return refuse(f"model {model!r} not in allowed_models")
 
     task = (req.get("task") or req.get("brief") or "").strip()
+    task_id = (req.get("task_id") or req.get("taskId") or "").strip()
     repo = (req.get("repo") or "").strip()
     if not repo or not task:
         return refuse("launch must be a code change with repo and task brief")
+    if not task_id:
+        return refuse("task_id is required (stable id for the launch)")
 
     parallel_quote = (req.get("parallel_ok_quote") or "").strip()
     running = []

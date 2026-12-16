@@ -1,0 +1,12 @@
+# Optional: repos can `pre-commit install` and run prepush-check via the framework.
+repos:
+  - repo: https://github.com/edge-dash/b-team-checks
+    rev: v1
+    hooks:
+      - id: bteam-prepush
+        name: B Team prepush check
+        entry: bin/prepush-check.sh
+        language: script
+        pass_filenames: false
+        stages: [pre-push]
+        args: [REPLACE_WITH_REPO_KEY]

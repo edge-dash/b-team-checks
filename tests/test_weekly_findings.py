@@ -27,6 +27,7 @@ class TestWeeklyFindings(unittest.TestCase):
         md = mod.render_markdown({"konstantinbozukov/brea": sample})
         self.assertIn("konstantinbozukov/brea", md)
         self.assertIn("test-integrity", md)
+        self.assertIn("would have blocked", md)
         self.assertIn("PR#42", md)
 
     def test_aggregate_with_fake_gh(self) -> None:
