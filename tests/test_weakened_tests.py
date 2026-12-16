@@ -42,6 +42,7 @@ class TestWeakenedTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        FIX.mkdir(parents=True, exist_ok=True)
         if (FIX / ".git").exists():
             return
         subprocess.check_call(["git", "init", "-b", "main"], cwd=FIX)
