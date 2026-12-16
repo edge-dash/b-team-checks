@@ -1,0 +1,51 @@
+name: B Team first-red guard
+on:
+  workflow_call:
+    inputs:
+      workflow_file:
+        description: Workflow file name under .github/workflows (e.g. ci.yml)
+        required: true
+        type: string
+      workflow_name:
+        description: Optional workflow display name (fallback if file lookup fails)
+        required: false
+        type: string
+        default: ""
+      checks_ref:
+        description: Git ref of edge-dash/b-team-checks (callers should pin v1)
+        required: false
+        type: string
+        default: v1
+      include_dispatch:
+        description: Count workflow_dispatch runs (default false)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  pull-requests: read
+  contents: read
+
+jobs:
+  first_red_guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout b-team-checks scripts
+        uses: actions/checkout@v4
+        with:
+          repository: edge-dash/b-team-checks
+          ref: ${{ inputs.checks_ref }}
+          path: b-team-checks
+      - name: Stop if this branch already had a red run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref }}
+          WORKFLOW_FILE: ${{ inputs.workflow_file }}
+          WF: ${{ inputs.workflow_name }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          INCLUDE_DISPATCH: ${{ inputs.include_dispatch }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: bash b-team-checks/ci/first-red-breaker.sh

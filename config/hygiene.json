@@ -1,0 +1,11 @@
+{
+  "konstantinbozukov/brea": { "key": "brea" },
+  "konstantinbozukov/certifyrep": { "key": "certifyrep" },
+  "konstantinbozukov/wholesale-deals": { "key": "wholesale-deals" },
+  "konstantinbozukov/setupedge": { "key": "setupedge" },
+  "konstantinbozukov/b-team-operating-manual": { "key": "b-team-operating-manual" },
+  "konstantinbozukov/gatewaycrm-site": { "key": "gatewaycrm-site" },
+  "edge-dash/edge-dashboard": { "key": "edge-dashboard" },
+  "konstantinbozukov/apexwire-ops-crm": { "key": "apexwire-ops-crm", "deprioritized": true },
+  "konstantinbozukov/theblackfold": { "key": "theblackfold", "not_readable": true }
+}

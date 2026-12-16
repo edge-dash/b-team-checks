@@ -1,0 +1,86 @@
+{
+  "brea": {
+    "default_branch": "main",
+    "auto_deploys": true,
+    "prepush": ["pnpm lint", "pnpm typecheck", "pnpm test", "pnpm build", "pnpm db:test", "pnpm test:e2e"],
+    "prepush_heavy_if_paths": {
+      "pnpm db:test": ["supabase/**", "packages/db/**"],
+      "pnpm test:e2e": ["apps/web/**", "supabase/**"]
+    },
+    "risky_paths": [
+      "supabase/migrations/**",
+      "supabase/**",
+      "**/auth*/**",
+      "**/middleware.ts",
+      ".github/**",
+      "vercel.json",
+      "package.json",
+      "pnpm-lock.yaml"
+    ],
+    "risky_if_user_facing": ["apps/web/src/**"],
+    "main_ci_workflows": ["ci"],
+    "test_globs": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "supabase/tests/**/*.sql"]
+  },
+  "certifyrep": {
+    "default_branch": "main",
+    "auto_deploys": true,
+    "prepush": ["npm run lint", "npm run typecheck", "npm test", "npm run build"],
+    "risky_paths": [
+      "supabase/**",
+      "src/**/auth*/**",
+      "src/app/api/**/billing*/**",
+      "**/stripe*/**",
+      ".github/**",
+      "vercel.json",
+      "store/**",
+      "package.json",
+      "package-lock.json"
+    ],
+    "risky_if_user_facing": ["src/**"],
+    "main_ci_workflows": ["Check"],
+    "test_globs": [
+      "src/**/*.test.ts",
+      "src/**/*.test.mjs",
+      "scripts/**/*.test.mjs",
+      "qa/playwright/**/*.spec.ts",
+      "qa/playwright/**/*.test.ts"
+    ]
+  },
+  "wholesale-deals": {
+    "default_branch": "main",
+    "auto_deploys": false,
+    "prepush": [
+      "python -m pytest -q -x -p no:cacheprovider tests/test_hermetic.py",
+      "python -m pytest -q -rs -p no:cacheprovider tests --ignore=infra/aws/cdk.out",
+      "python scripts/check_deals_api_lock.py"
+    ],
+    "risky_paths": [
+      "supabase/**",
+      "infra/**",
+      "deploy/**",
+      "scripts/deploy.py",
+      ".github/**",
+      "requirements.txt"
+    ],
+    "risky_if_user_facing": [],
+    "main_ci_workflows": ["tests"],
+    "test_globs": ["tests/**/*.py", "qa/regression/expected/**", "qa/golden-additions/**"]
+  },
+  "setupedge": {
+    "default_branch": "main",
+    "auto_deploys": true,
+    "prepush": ["npm run build", "npm run check"],
+    "risky_paths": ["api/**", "vercel.json", ".github/**", "package.json"],
+    "risky_if_user_facing": ["src/**", "public/**"],
+    "main_ci_workflows": [],
+    "test_globs": []
+  },
+  "b-team-operating-manual": {
+    "default_branch": "main",
+    "auto_deploys": false,
+    "prepush": [],
+    "risky_paths": ["principles/**", "skills/**", "index/**", "roles/**"],
+    "main_ci_workflows": [],
+    "test_globs": []
+  }
+}

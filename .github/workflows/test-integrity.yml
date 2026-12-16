@@ -1,0 +1,48 @@
+name: B Team test integrity
+on:
+  workflow_call:
+    inputs:
+      repo_key:
+        description: Key in config/repos.json (e.g. brea, certifyrep)
+        required: true
+        type: string
+      checks_ref:
+        description: Git ref of edge-dash/b-team-checks (pin to v1 in callers)
+        required: false
+        type: string
+        default: v1
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: test-integrity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  weakened_tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: edge-dash/b-team-checks
+          ref: ${{ inputs.checks_ref }}
+          path: b-team-checks
+      - name: Detect weakened tests
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 b-team-checks/ci/weakened-tests.py \
+            --base "origin/${{ github.base_ref }}" \
+            --head HEAD \
+            --config b-team-checks/config/repos.json \
+            --repo-key "${{ inputs.repo_key }}" \
+            --labels "${{ join(github.event.pull_request.labels.*.name, ',') }}" \
+            --pr-body "${{ github.event.pull_request.body }}"
