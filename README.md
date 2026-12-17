@@ -24,7 +24,19 @@ Labels referenced (created on **app** repos in phase 2): `retry-ok`, `test-chang
 
 ## Reusable workflows (phase 2 callers)
 
-Pin `ref` to tag **`v1`** (after Konstantin tags `main`).
+Pin `ref` to the same tag as **`checks_ref`** (e.g. **`v1.2.1`** or **`v1.2.0`**). The floating tag **`v1`** stays frozen at 1.0.
+
+### Caller permissions
+
+Reusable workflows run in the **caller** repository context. Pass the `permissions` below on each `uses:` job (narrower caller defaults cause `startup_failure`).
+
+| Reusable workflow | Required `permissions` on the calling job |
+| --- | --- |
+| `first-red-guard.yml` | `actions: read`, `pull-requests: write`, `contents: read` |
+| `test-integrity.yml` | `contents: read`, `pull-requests: read` |
+| `workflow-lint.yml` | `contents: read` |
+
+`pull-requests: write` on first-red-guard is required so the guard can remove the `retry-ok` label after it is consumed once.
 
 ### Report-only mode (one-week adoption)
 
@@ -43,15 +55,15 @@ Blocks heavy CI when this branch already had a failing run of the same workflow 
 jobs:
   first_red_guard:
     if: github.event_name == 'pull_request'
-    uses: edge-dash/b-team-checks/.github/workflows/first-red-guard.yml@v1
+    uses: edge-dash/b-team-checks/.github/workflows/first-red-guard.yml@v1.2.0
     permissions:
       actions: read
-      pull-requests: read
+      pull-requests: write
       contents: read
     with:
       workflow_file: ci.yml
       workflow_name: ci
-      checks_ref: v1
+      checks_ref: v1.2.0
 
   checks:
     needs: [first_red_guard]
@@ -64,15 +76,15 @@ jobs:
 jobs:
   first_red_guard:
     if: github.event_name == 'pull_request'
-    uses: edge-dash/b-team-checks/.github/workflows/first-red-guard.yml@v1
+    uses: edge-dash/b-team-checks/.github/workflows/first-red-guard.yml@v1.2.0
     permissions:
       actions: read
-      pull-requests: read
+      pull-requests: write
       contents: read
     with:
       workflow_file: ci.yml
       workflow_name: ci
-      checks_ref: v1
+      checks_ref: v1.2.0
       report_only: true
 
   checks:
@@ -103,10 +115,10 @@ permissions:
 jobs:
   integrity:
     if: github.event_name == 'pull_request'
-    uses: edge-dash/b-team-checks/.github/workflows/test-integrity.yml@v1
+    uses: edge-dash/b-team-checks/.github/workflows/test-integrity.yml@v1.2.0
     with:
       repo_key: brea
-      checks_ref: v1
+      checks_ref: v1.2.0
 ```
 
 **Report-only:**
@@ -115,14 +127,29 @@ jobs:
 jobs:
   integrity:
     if: github.event_name == 'pull_request'
-    uses: edge-dash/b-team-checks/.github/workflows/test-integrity.yml@v1
+    uses: edge-dash/b-team-checks/.github/workflows/test-integrity.yml@v1.2.0
     with:
       repo_key: brea
-      checks_ref: v1
+      checks_ref: v1.2.0
       report_only: true
 ```
 
 `repo_key` values shipped today: `brea`, `certifyrep`, `wholesale-deals`, `setupedge`, `b-team-operating-manual`.
+
+### Workflow lint
+
+Lint caller `.github/workflows` with actionlint, zizmor, and hygiene rules. Scripts always come from `edge-dash/b-team-checks` at `checks_ref` (`.bteam-checks` checkout inside the job); callers do not vendor `ci/*.py`.
+
+```yaml
+jobs:
+  workflow_lint:
+    uses: edge-dash/b-team-checks/.github/workflows/workflow-lint.yml@v1.2.0
+    permissions:
+      contents: read
+    with:
+      checks_ref: v1.2.0
+      report_only: true
+```
 
 ### Alternative: checkout scripts in a job step
 

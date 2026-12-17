@@ -29,6 +29,10 @@ jobs:
           bash -n bin/prepush-check.sh
       - name: workflow_hygiene self-check
         run: python3 ci/workflow_hygiene.py --root .
+      - name: Caller workflow-lint sim (local)
+        run: python3 tests/simulate_caller_workflow_lint.py
 
   workflow_lint:
     uses: ./.github/workflows/workflow-lint.yml
+    with:
+      checks_ref: ${{ github.sha }}
