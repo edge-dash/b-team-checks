@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1] - 2026-12-17
+
+### Fixed
+
+- `workflow-lint.yml` checks out `edge-dash/b-team-checks` at `checks_ref` into `.bteam-checks` under `workflow_call` so caller repos do not need vendored `ci/*.py`.
+- README caller examples use the correct `permissions` (including `pull-requests: write` for first-red-guard).
+- Removed duplicate `pull_request` trigger on `workflow-lint.yml` that cancelled runs (lint now runs via `workflow_call` only).
+
+### Added
+
+- Caller sim workflow and `tests/simulate_caller_workflow_lint.py` to catch missing script checkout regressions.
+
 ## [1.2.0] - 2026-12-16
 
 ### Added
@@ -36,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Initial checks: safe merge, prepush, actions hygiene, launch guard, first-red breaker, weakened-test detector, `config/repos.json` and reusable workflows.
 
+[1.2.1]: https://github.com/edge-dash/b-team-checks/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/edge-dash/b-team-checks/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/edge-dash/b-team-checks/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/edge-dash/b-team-checks/releases/tag/v1.0.0

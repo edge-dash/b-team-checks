@@ -1,0 +1,33 @@
+name: Caller workflow-lint sim
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/workflow-lint.yml"
+      - ".github/workflows/caller-sim.yml"
+      - "tests/fixtures/caller-sim/**"
+      - "tests/simulate_caller_workflow_lint.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: caller-sim-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  caller_tree:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        with:
+          python-version: "3.12"
+      - name: Caller tree (no vendored ci/)
+        run: python3 tests/simulate_caller_workflow_lint.py
+
+  call_workflow_lint:
+    uses: ./.github/workflows/workflow-lint.yml
+    with:
+      checks_ref: ${{ github.sha }}
+      report_only: true

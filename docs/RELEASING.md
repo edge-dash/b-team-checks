@@ -23,7 +23,9 @@
 ## Consumer pinning
 
 ```yaml
-uses: edge-dash/b-team-checks/.github/workflows/test-integrity.yml@v1.2.0
+uses: edge-dash/b-team-checks/.github/workflows/test-integrity.yml@v1.2.1
 ```
+
+Each reusable workflow needs explicit job `permissions` — see the **Caller permissions** table in `README.md` (first-red-guard requires `pull-requests: write`).
 
 During report-only rollout, pass `report_only: true` so jobs succeed while findings are collected.
